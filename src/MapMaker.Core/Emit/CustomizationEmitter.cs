@@ -114,13 +114,14 @@ public sealed class CustomizationEmitter
 
     private void WriteHook(CodeWriter w, HookModel hook, TypeNamer namer)
     {
-        if (_caps.XmlDocs) w.Line($"/// <summary>{System.Security.SecurityElement.Escape(hook.Description)}</summary>");
         var signature = MapperEmitter.HookSignature(hook, namer, _caps);
+        _implementations.TryGetValue(hook.Key, out var impl);
+        foreach (var c in impl?.Comments ?? []) w.Line("// " + c);
+        if (_caps.XmlDocs) w.Line($"/// <summary>{System.Security.SecurityElement.Escape(hook.Description)}</summary>");
 
-        if (_implementations.TryGetValue(hook.Key, out var impl))
+        if (impl is not null)
         {
             foreach (var u in impl.Usings) namer.AddUsing(u);
-            foreach (var c in impl.Comments) w.Line("// " + c);
             if (impl.IsExpression)
             {
                 w.Line($"{signature} =>");
