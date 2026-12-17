@@ -1,3 +1,5 @@
+# GitHub Actions workflow. Copy to .github/workflows/ci.yml to enable it.
+
 name: CI
 
 on:

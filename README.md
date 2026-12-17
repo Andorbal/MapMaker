@@ -441,6 +441,9 @@ dotnet run --project ../../src/MapMaker.Cli -- generate
 dotnet run --project ../Shop.Runner -f net10.0
 ```
 
+[`docs/ci.yml`](docs/ci.yml) is a GitHub Actions workflow that runs all of the above. To enable it, copy it to
+`.github/workflows/ci.yml`.
+
 ## License
 
 MIT
