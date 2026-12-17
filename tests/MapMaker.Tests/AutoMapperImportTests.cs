@@ -48,7 +48,10 @@ public class AutoMapperImportTests(ITestOutputHelper output)
 
         namespace Shop.Mapping
         {
+            using System.Collections.Generic;
+            using System.Linq;
             using AutoMapper;
+            using AutoMapper.QueryableExtensions;
             using Shop.Domain;
             using Shop.Contracts;
 
@@ -90,6 +93,7 @@ public class AutoMapperImportTests(ITestOutputHelper output)
                 public OrderDto Get(Order order) => _mapper.Map<OrderDto>(order);
                 public void Update(OrderLineDto dto, OrderLine line) => _mapper.Map(dto, line);
                 public List<CustomerDto> All(List<Customer> customers) => _mapper.Map<List<CustomerDto>>(customers);
+                public List<CustomerDto> Query(IQueryable<Customer> customers) => customers.ProjectTo<CustomerDto>(_mapper.ConfigurationProvider).ToList();
             }
         }
 
@@ -112,7 +116,9 @@ public class AutoMapperImportTests(ITestOutputHelper output)
                     var dto = order.ToOrderDto();
                     var line = new Shop.Contracts.OrderLineDto { Sku = "B", Quantity = 5 }.ToOrderLine();
                     var customers = new List<Customer> { order.Customer }.ToCustomerDtoList();
-                    return string.Join("|", dto.Buyer, dto.Total, dto.Priority, dto.Notes ?? "null", dto.Audit, dto.Customer!.FullName,
+                    var projected = new List<Customer> { new Customer { First = "Grace", Last = "Hopper", Address = new Address { City = "NYC" } } }
+                        .AsQueryable().Select(OrderMapper.CustomerDtoProjection).Single();
+                    return string.Join("|", projected.FullName, projected.Email, projected.City, dto.Buyer, dto.Total, dto.Priority, dto.Notes ?? "null", dto.Audit, dto.Customer!.FullName,
                         dto.Customer.Email, dto.Customer.City, line.Qty, customers.Count, dto.LineCount);
                 }
             }
@@ -158,7 +164,10 @@ public class AutoMapperImportTests(ITestOutputHelper output)
         Assert.Contains("destination.Audit = \"mapped \" + source.Id;", custom);
         Assert.Contains("TODO(MapMaker)", custom);
         Assert.Contains("AddTransform", custom);
+        Assert.Contains("ProjectCustomerDtoFullName()", custom);
+        Assert.Contains("source => source.First + \" \" + source.Last", custom);
+        Assert.Contains(import.CallSites, c => c.Replacement == "customers.Select(OrderMapper.CustomerDtoProjection)");
 
-        Assert.Equal("Lovelace|6|RUSH|null|mapped 4|Ada Lovelace|(unknown)||5|1|1", run.Scenario());
+        Assert.Equal("Grace Hopper|(unknown)|NYC|Lovelace|6|RUSH|null|mapped 4|Ada Lovelace|(unknown)||5|1|1", run.Scenario());
     }
 }

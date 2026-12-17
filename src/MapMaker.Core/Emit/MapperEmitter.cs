@@ -411,10 +411,32 @@ public sealed class MapperEmitter
         }
         var root = new Expr("source", value.Path!.Steps.Count == 0 ? value.Type : RootType(value), false);
         var path = ctx.RenderPath(root, value.Path);
+        if (value.NullSubstitute is { } substitute && value.Conversion is NullableUnwrapConversion unwrap)
+        {
+            // The substitute replaces the null of the nullable source, instead of default(T).
+            return RenderUnwrapWithSubstitute(path, unwrap, substitute, ctx);
+        }
         ctx.TargetTyped = targetTyped;
         var result = value.Conversion!.Render(path, ctx);
         ctx.TargetTyped = false;
         return result;
+    }
+
+    private static Expr RenderUnwrapWithSubstitute(Expr path, NullableUnwrapConversion unwrap, string substitute, RenderContext ctx)
+    {
+        var underlying = ((INamedTypeSymbol)path.Type).TypeArguments[0];
+        if (unwrap.Inner.IsDirect)
+        {
+            return new Expr($"{path.LowOperand} ?? {substitute}", unwrap.Destination, false, Precedence.Low);
+        }
+        if (ctx.Projection)
+        {
+            var converted = unwrap.Inner.Render(new Expr($"{path.Receiver}.Value", underlying, false), ctx);
+            return new Expr($"{path.Receiver}.HasValue ? {converted.Text} : {substitute}", unwrap.Destination, false, Precedence.Low);
+        }
+        var name = ctx.UniqueName("value");
+        var v = unwrap.Inner.Render(new Expr(name, underlying, false), ctx);
+        return new Expr($"{path.LowOperand} is {ctx.Type(underlying)} {name} ? {v.Text} : {substitute}", unwrap.Destination, false, Precedence.Low);
     }
 
     private ITypeSymbol RootType(MemberValue value) => value.Path!.Steps[0].Symbol.ContainingType;
@@ -624,6 +646,8 @@ public sealed class MapperEmitter
 
     // ------------------------------------------------------------------ projections
 
+    private bool _inlinesExpressions;
+
     private void EmitProjection(CodeWriter w, MapModel map, TypeNamer namer)
     {
         var ctx = Context(map.Owner, namer, RenderMode.Projection);
@@ -631,13 +655,31 @@ public sealed class MapperEmitter
         namer.AddUsing("System.Linq.Expressions");
         var s = namer.NameNotNull(map.Source);
         var d = namer.NameNotNull(map.Destination);
+        ctx.InlineStack.Push(map);
+        _inlinesExpressions = false;
+        var body = ProjectionBody(map, new Expr("source", map.Source, false), ctx);
+        ctx.InlineStack.Pop();
+        if (_inlinesExpressions)
+        {
+            // Hand-written expressions are spliced in on first use (lazily, so an unfinished hook cannot break the whole class).
+            map.Owner.Helpers.Add(HelperKind.ExpressionInlining);
+            var field = "_" + char.ToLowerInvariant(map.ProjectionName[0]) + map.ProjectionName[1..];
+            var nullable = _caps.NullableReferenceTypes ? "?" : "";
+            w.Line($"private static Expression<Func<{s}, {d}>>{nullable} {field};");
+            w.Line();
+            if (_caps.XmlDocs)
+            {
+                w.Line($"/// <summary>Projects {Cref(map.Source, namer)} to {Cref(map.Destination, namer)} inside a query, e.g. <c>query.Select({map.Owner.Name}.{map.ProjectionName})</c>.</summary>");
+            }
+            var assign = _caps.NullCoalescingAssignment ? $"{field} ??= " : $"{field} ?? ({field} = ";
+            var close = _caps.NullCoalescingAssignment ? "" : ")";
+            w.Line($"public static Expression<Func<{s}, {d}>> {map.ProjectionName} => {assign}ExpandInlined<{s}, {d}>(source => {body}){close};");
+            return;
+        }
         if (_caps.XmlDocs)
         {
             w.Line($"/// <summary>Projects {Cref(map.Source, namer)} to {Cref(map.Destination, namer)} inside a query, e.g. <c>query.Select({map.Owner.Name}.{map.ProjectionName})</c>.</summary>");
         }
-        ctx.InlineStack.Push(map);
-        var body = ProjectionBody(map, new Expr("source", map.Source, false), ctx);
-        ctx.InlineStack.Pop();
         w.Line($"public static Expression<Func<{s}, {d}>> {map.ProjectionName} {{ get; }} = source => {body};");
     }
 
@@ -655,12 +697,12 @@ public sealed class MapperEmitter
             for (var i = 0; i < plan.Constructor.Parameters.Length; i++)
             {
                 var value = i < plan.ConstructorArguments.Count ? plan.ConstructorArguments[i] : null;
-                args.Add(value is null ? "default" : ProjectValue(value, root, ctx).Text);
+                args.Add(value is null ? "default" : ProjectForTarget(value, root, ctx, plan.Constructor.Parameters[i].Type));
             }
         }
         var members = plan.Members
             .Where(m => m.Placement is MemberPlacement.Initializer or MemberPlacement.Statement)
-            .Select(m => $"{m.Destination.Name} = {ProjectValue(m.Value, root, ctx).Text},")
+            .Select(m => $"{m.Destination.Name} = {ProjectForTarget(m.Value, root, ctx, m.Destination.Type)},")
             .ToList();
         var head = $"new {d}" + (args.Count > 0 || members.Count == 0 ? "(" + string.Join(", ", args) + ")" : "");
         if (members.Count == 0) return head;
@@ -668,10 +710,36 @@ public sealed class MapperEmitter
         return head + "\n" + indent + "{\n" + string.Join("\n", members.Select(m => indent + "    " + m)) + "\n" + indent + "}";
     }
 
+    /// <summary>A projected value; a maybe-null reference assigned to a non-nullable target gets <c>!</c> (the query provider decides about nulls).</summary>
+    private string ProjectForTarget(MemberValue value, Expr root, RenderContext ctx, ITypeSymbol targetType)
+    {
+        var expr = ProjectValue(value, root, ctx);
+        if (value.NullSubstitute is { } substitute && value.Path is not null && value.Conversion is not NullableUnwrapConversion
+            && (!expr.Type.IsValueType || expr.Type.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T))
+        {
+            return $"{expr.LowOperand} ?? {substitute}";
+        }
+        if (expr.MaybeNull && _nulls.NullableOutput && !targetType.IsValueType && targetType.NullableAnnotation == NullableAnnotation.NotAnnotated)
+        {
+            return (expr.Precedence == Precedence.Primary ? expr.Text : "(" + expr.Text + ")") + "!";
+        }
+        return expr.Text;
+    }
+
     private Expr ProjectValue(MemberValue value, Expr root, RenderContext ctx)
     {
+        if (value.Hook is { Key.Kind: HookKind.ProjectionValue } hook)
+        {
+            _inlinesExpressions = true;
+            var type = ((INamedTypeSymbol)((INamedTypeSymbol)hook.ReturnType!).TypeArguments[0]).TypeArguments[1];
+            return new Expr($"Inline({hook.Name}(), {root.LowOperand})", type, false);
+        }
         if (value.Path is null) return new Expr("default", value.Type, true);
         var path = ctx.RenderPath(root, value.Path);
+        if (value.NullSubstitute is { } substitute && value.Conversion is NullableUnwrapConversion unwrap)
+        {
+            return RenderUnwrapWithSubstitute(path, unwrap, substitute, ctx);
+        }
         return value.Conversion!.Render(path, ctx);
     }
 
@@ -757,10 +825,17 @@ public sealed class MapperEmitter
         var seen = new HashSet<HookModel>();
         foreach (var map in cls.Maps)
         {
-            var plans = new[] { map.Plan }.Where(p => p is not null && (map.GenerateCreate || map.GenerateUpdate));
-            foreach (var plan in plans)
+            if (map.Plan is { } plan && (map.GenerateCreate || map.GenerateUpdate))
             {
-                foreach (var hook in plan!.Hooks)
+                foreach (var hook in plan.Hooks)
+                {
+                    if (seen.Add(hook)) yield return hook;
+                }
+            }
+            // Projection plans only add expression hooks (the others do not run in projections).
+            if (map.ProjectionPlan is { } projection)
+            {
+                foreach (var hook in projection.Hooks.Where(h => h.Key.Kind == HookKind.ProjectionValue))
                 {
                     if (seen.Add(hook)) yield return hook;
                 }
@@ -810,6 +885,12 @@ public sealed class MapperEmitter
             w.Close();
         }
 
+        if (cls.Helpers.Contains(HelperKind.ExpressionInlining))
+        {
+            Separate(w, ref first);
+            EmitExpressionInlining(w, cls, namer);
+        }
+
         if (cls.Helpers.Contains(HelperKind.ReferenceTracking))
         {
             Separate(w, ref first);
@@ -822,5 +903,42 @@ public sealed class MapperEmitter
             w.Line("public int GetHashCode(object obj) => RuntimeHelpers.GetHashCode(obj);");
             w.Close();
         }
+    }
+
+    private void EmitExpressionInlining(CodeWriter w, MapperClassModel cls, TypeNamer namer)
+    {
+        namer.AddUsing("System");
+        namer.AddUsing("System.Linq.Expressions");
+        var bang = _caps.NullableReferenceTypes ? "!" : "";
+        w.Line("// Projections: Inline(expression, value) marks a hand-written expression; ExpandInlined splices its body into the");
+        w.Line("// projection, so query providers (e.g. Entity Framework) see one plain expression tree.");
+        w.Line("private static TResult Inline<TSource, TResult>(Expression<Func<TSource, TResult>> expression, TSource source) =>");
+        w.Line("    throw new InvalidOperationException(\"Inline is only valid inside a projection expression.\");");
+        w.Line();
+        w.Line("private static Expression<Func<TSource, TResult>> ExpandInlined<TSource, TResult>(Expression<Func<TSource, TResult>> projection) =>");
+        w.Line("    (Expression<Func<TSource, TResult>>)new InlineExpander().Visit(projection);");
+        w.Line();
+        w.Open("private sealed class InlineExpander : ExpressionVisitor");
+        w.Open("protected override Expression VisitMethodCall(MethodCallExpression node)");
+        w.Line($"if (node.Method.DeclaringType != typeof({cls.Name}) || node.Method.Name != nameof(Inline)) return base.VisitMethodCall(node);");
+        w.Line("var expression = (LambdaExpression)(node.Arguments[0] is MethodCallExpression call && call.Object is null && call.Arguments.Count == 0");
+        w.Line("    ? call.Method.Invoke(null, null)");
+        w.Line($"    : Expression.Lambda(node.Arguments[0]).Compile().DynamicInvoke()){bang};");
+        w.Line("var replacer = new ParameterReplacer(expression.Parameters[0], Visit(node.Arguments[1]));");
+        w.Line("return Visit(replacer.Visit(expression.Body));");
+        w.Close();
+        w.Close();
+        w.Line();
+        w.Open("private sealed class ParameterReplacer : ExpressionVisitor");
+        w.Line("private readonly ParameterExpression _parameter;");
+        w.Line("private readonly Expression _replacement;");
+        w.Line();
+        w.Open("public ParameterReplacer(ParameterExpression parameter, Expression replacement)");
+        w.Line("_parameter = parameter;");
+        w.Line("_replacement = replacement;");
+        w.Close();
+        w.Line();
+        w.Line("protected override Expression VisitParameter(ParameterExpression node) => node == _parameter ? _replacement : base.VisitParameter(node);");
+        w.Close();
     }
 }

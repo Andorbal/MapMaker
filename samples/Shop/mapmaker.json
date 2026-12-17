@@ -1,0 +1,136 @@
+{
+  "project": "Shop.csproj",
+  "output": "Mapping",
+  "mappers": [
+    {
+      "class": "ShopMapper",
+      "namespace": "Shop.Profiles",
+      "maps": [
+        {
+          "source": "Shop.Domain.Address",
+          "destination": "Shop.Contracts.AddressDto",
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:12"
+        },
+        {
+          "source": "Shop.Contracts.AddressDto",
+          "destination": "Shop.Domain.Address",
+          "options": {
+            "unflattening": true
+          },
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:12"
+        },
+        {
+          "source": "Shop.Domain.Customer",
+          "destination": "Shop.Contracts.CustomerSummaryDto",
+          "methods": [
+            "create",
+            "projection"
+          ],
+          "members": {
+            "Tier": {
+              "custom": true
+            }
+          },
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:14"
+        },
+        {
+          "source": "Shop.Domain.OrderLine",
+          "destination": "Shop.Contracts.OrderLineDto",
+          "members": {
+            "Discount": {
+              "nullSubstitute": "0m"
+            },
+            "LineTotal": {
+              "custom": true
+            }
+          },
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:17"
+        },
+        {
+          "source": "Shop.Domain.Order",
+          "destination": "Shop.Contracts.OrderDto",
+          "members": {
+            "Status": {
+              "from": "Status"
+            },
+            "DisplayName": {
+              "ignore": true
+            }
+          },
+          "afterMap": true,
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:21"
+        },
+        {
+          "source": "Shop.Domain.Order",
+          "destination": "Shop.Contracts.OrderListItem",
+          "methods": [
+            "create",
+            "collection"
+          ],
+          "members": {
+            "LineCount": {
+              "from": "Lines.Count"
+            }
+          },
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:26"
+        },
+        {
+          "source": "Shop.Contracts.EditCustomerRequest",
+          "destination": "Shop.Domain.Customer",
+          "methods": [
+            "create",
+            "update"
+          ],
+          "members": {
+            "Id": {
+              "ignore": true
+            },
+            "CreatedUtc": {
+              "ignore": true
+            },
+            "IsVip": {
+              "ignore": true
+            },
+            "Orders": {
+              "ignore": true
+            },
+            "Email": {
+              "condition": true
+            }
+          },
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:29"
+        },
+        {
+          "source": "Shop.Domain.Payment",
+          "destination": "Shop.Contracts.PaymentDto",
+          "include": [
+            {
+              "source": "Shop.Domain.CardPayment",
+              "destination": "Shop.Contracts.CardPaymentDto"
+            },
+            {
+              "source": "Shop.Domain.BankTransfer",
+              "destination": "Shop.Contracts.BankTransferDto"
+            }
+          ],
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:36"
+        },
+        {
+          "source": "Shop.Domain.CardPayment",
+          "destination": "Shop.Contracts.CardPaymentDto",
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:39"
+        },
+        {
+          "source": "Shop.Domain.BankTransfer",
+          "destination": "Shop.Contracts.BankTransferDto",
+          "members": {
+            "Iban": {
+              "custom": true
+            }
+          },
+          "comment": "Imported from AutoMapper: ShopProfile, Profiles/ShopProfile.cs:40"
+        }
+      ]
+    }
+  ]
+}

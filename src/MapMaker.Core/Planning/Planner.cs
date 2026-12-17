@@ -639,12 +639,23 @@ public sealed class Planner
     {
         if (cfg?.Custom == true)
         {
+            var hookName = cfg.Method ?? "Map" + TypeNamer.IdentifierFor(map.Destination) + Pascal(memberName.Replace(".", "", StringComparison.Ordinal));
             if (mode == RenderMode.Projection)
             {
-                Report(DiagnosticIds.ProjectionUnsupported, Severity.Warning, "Members with a custom resolver are not part of projections.", map.Id, memberName);
-                return null;
+                // Query providers cannot call a method: the value comes from a hand-written expression that is spliced into the projection.
+                var expressionType = _compilation.GetTypeByMetadataName("System.Linq.Expressions.Expression`1");
+                var funcType = _compilation.GetTypeByMetadataName("System.Func`2");
+                if (expressionType is null || funcType is null)
+                {
+                    Report(DiagnosticIds.ProjectionUnsupported, Severity.Warning, "Members with a custom resolver are not part of projections.", map.Id, memberName);
+                    return null;
+                }
+                var projectionName = cfg.Method is { } method ? method + "Expression" : "Project" + hookName["Map".Length..];
+                var returnType = expressionType.Construct(funcType.Construct(map.Source, destinationType));
+                var projectionHook = Hook(map, HookKind.ProjectionValue, memberName, projectionName, returnType, [],
+                    $"Expression producing {MapModel.Display(map.Destination)}.{memberName} in projections; it must be translatable by the query provider.");
+                return MemberValue.FromHook(projectionHook);
             }
-            var hookName = cfg.Method ?? "Map" + TypeNamer.IdentifierFor(map.Destination) + Pascal(memberName.Replace(".", "", StringComparison.Ordinal));
             if (!SyntaxFacts.IsValidIdentifier(hookName))
             {
                 Report(DiagnosticIds.InvalidConfiguration, Severity.Error, $"Method name '{hookName}' is not a valid identifier.", map.Id, memberName);

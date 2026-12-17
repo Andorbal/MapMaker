@@ -1,0 +1,7 @@
+<Project>
+  <!-- The samples stand alone: they do not inherit the tool's build settings. -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+</Project>

@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>MapMaker.Cli</RootNamespace>
+    <AssemblyName>mapmaker</AssemblyName>
+    <RollForward>Major</RollForward>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+
+    <!-- dotnet tool packaging -->
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>mapmaker</ToolCommandName>
+    <PackageId>MapMaker.Tool</PackageId>
+    <Title>MapMaker</Title>
+    <Description>Generates plain, readable C# mapping code (right-to-left copying) between types, with hand-written customizations that survive regeneration. Imports AutoMapper profiles to migrate away from AutoMapper. Generated code adapts to the target: .NET Framework 4.8, .NET Standard, .NET 8, .NET 10.</Description>
+    <PackageTags>mapping;mapper;codegen;automapper;migration;dotnet-tool;roslyn</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../../artifacts/packages</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+    <PackageReference Include="Microsoft.CodeAnalysis.Workspaces.MSBuild" />
+    <PackageReference Include="System.CommandLine" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../MapMaker.Core/MapMaker.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../../README.md" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

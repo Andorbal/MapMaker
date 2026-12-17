@@ -433,6 +433,12 @@ public sealed class AutoMapperImporter
                     }
                     cfg.Custom = true;
                     AddHook(map, HookKind.MemberValue, member, body, lambda.Body is not BlockSyntax, call, comments);
+                    if (lambda.ExpressionBody is not null && parameters.Count == 1 && !usesExtra)
+                    {
+                        // The same expression serves projections (ProjectTo); used only if the map gets a projection.
+                        AddHook(map, HookKind.ProjectionValue, member, "source => " + body, true, call,
+                            ["Used in projections: the query provider translates this expression (no method calls it cannot translate)."]);
+                    }
                     break;
                 }
                 case "MapFrom":
@@ -836,9 +842,9 @@ public sealed class AutoMapperImporter
                 var args = invocation.ArgumentList.Arguments;
                 if (name == "ProjectTo" && method.TypeArguments.Length >= 1)
                 {
-                    var queryElement = (method.IsExtensionMethod && method.ReducedFrom is not null ? method.ReceiverType : null) as INamedTypeSymbol;
-                    var element = queryElement?.TypeArguments.FirstOrDefault()
-                                  ?? (args.Count > 0 ? (model.GetTypeInfo(args[0].Expression).Type as INamedTypeSymbol)?.TypeArguments.FirstOrDefault() : null);
+                    // AutoMapper declares ProjectTo on the non-generic IQueryable: take the element type from the query expression.
+                    var query = method.ReducedFrom is not null ? ma.Expression : args.Count > 0 ? args[0].Expression : null;
+                    var element = query is null ? null : ElementOf(model.GetTypeInfo(query).Type);
                     var target = FindMap(element, method.TypeArguments[0]);
                     if (target is not null)
                     {

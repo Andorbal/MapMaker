@@ -1,0 +1,37 @@
+{
+  "project": "Inventory.csproj",
+  "output": "Mapping",
+  "namespace": "Inventory.Mapping",
+  "mappers": [
+    {
+      "class": "Mappings",
+      "maps": [
+        {
+          "source": "Warehouse",
+          "destination": "WarehouseDto",
+          "methods": [
+            "create",
+            "projection"
+          ],
+          "members": {
+            "BinCount": {
+              "from": "Bins.Count"
+            },
+            "Name": {
+              "custom": true
+            }
+          }
+        },
+        {
+          "source": "Bin",
+          "destination": "BinDto",
+          "members": {
+            "ItemSku": {
+              "nullSubstitute": "\"(empty)\""
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

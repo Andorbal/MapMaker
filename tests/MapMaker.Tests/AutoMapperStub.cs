@@ -60,8 +60,16 @@ public static class AutoMapperStub
             {
                 TDestination Map<TDestination>(object source);
                 TDestination Map<TSource, TDestination>(TSource source, TDestination destination);
+                object ConfigurationProvider { get; }
             }
-            public static class QueryableExtensions
+        }
+
+        namespace AutoMapper.QueryableExtensions
+        {
+            using System.Linq;
+
+            // As in AutoMapper: declared on the non-generic IQueryable.
+            public static class Extensions
             {
                 public static IQueryable<TDestination> ProjectTo<TDestination>(this IQueryable source, object configuration) => null!;
             }

@@ -360,6 +360,80 @@ public class FeatureTests(ITestOutputHelper output)
         Assert.Equal("1 B Z Z 3 4", run.Scenario());
     }
 
+    [Theory]
+    [InlineData(Target.Net10)]
+    [InlineData(Target.NetStandard20)]
+    public void Custom_members_in_projections_use_hand_written_expressions(Target target)
+    {
+        const string source = """
+            using System.Linq;
+            namespace Demo
+            {
+                public class Item { public string Sku { get; set; } }
+                public class User { public string First { get; set; } public string Last { get; set; } public bool Vip { get; set; } public Item Item { get; set; } public decimal? Discount { get; set; } }
+                public class UserDto { public string Name { get; set; } public string Tier { get; set; } public string ItemSku { get; set; } public decimal Discount { get; set; } }
+                public static class Scenario
+                {
+                    public static string Run()
+                    {
+                        var users = new[] { new User { First = "Ada", Last = "L", Vip = true, Item = new Item() } }.AsQueryable();
+                        var projected = users.Select(Mapper.UserDtoProjection).Single();
+                        var created = users.Single().ToUserDto();
+                        var tree = Mapper.UserDtoProjection.ToString();
+                        return projected.Name + "|" + projected.Tier + "|" + projected.ItemSku + "|" + projected.Discount + "|"
+                            + created.Name + "|" + created.Tier + "|" + created.ItemSku + "|" + created.Discount + "|" + (tree.Contains("Inline") ? "inline left" : "plain");
+                    }
+                }
+            }
+            """;
+        var run = Dump(Harness.Generate(source, Config("""
+            {
+              "source": "Demo.User", "destination": "Demo.UserDto", "methods": ["create", "projection"],
+              "members": {
+                "Name": { "custom": true },
+                "Tier": { "custom": true },
+                "ItemSku": { "nullSubstitute": "\"none\"" },
+                "Discount": { "nullSubstitute": "-1m" }
+              }
+            }
+            """), target, nullable: false));
+        run.AssertClean(allowWarnings: true);
+        Assert.Contains("ExpandInlined<User, UserDto>(source =>", run.File("Mapper.g.cs"));
+        var custom = run.File("Mapper.cs");
+        Assert.Contains("Expression<Func<User, string>> ProjectUserDtoName()", custom);
+
+        // Implement the hooks like a user would; the projection splices the expressions into one plain tree.
+        var modern = target == Target.Net10;
+        var implemented = modern
+            ? """
+              namespace Demo;
+              using System;
+              using System.Linq.Expressions;
+              static partial class Mapper
+              {
+                  private static partial string MapUserDtoName(User source) => source.First + " " + source.Last;
+                  private static partial Expression<Func<User, string>> ProjectUserDtoName() => source => source.First + " " + source.Last;
+                  private static partial string MapUserDtoTier(User source) => source.Vip ? "Gold" : "Std";
+                  private static partial Expression<Func<User, string>> ProjectUserDtoTier() => source => source.Vip ? "Gold" : "Std";
+              }
+              """
+            : """
+              namespace Demo
+              {
+                  using System;
+                  using System.Linq.Expressions;
+                  static partial class Mapper
+                  {
+                      private static string MapUserDtoName(User source) { return source.First + " " + source.Last; }
+                      private static Expression<Func<User, string>> ProjectUserDtoName() { return source => source.First + " " + source.Last; }
+                      private static string MapUserDtoTier(User source) { return source.Vip ? "Gold" : "Std"; }
+                      private static Expression<Func<User, string>> ProjectUserDtoTier() { return source => source.Vip ? "Gold" : "Std"; }
+                  }
+              }
+              """;
+        Assert.Equal("Ada L|Gold|none|-1|Ada L|Gold|none|-1|plain", run.Scenario(new() { ["Mapper.cs"] = implemented }));
+    }
+
     [Fact]
     public void Reverse_maps_unflatten_and_member_paths_assign_nested_members()
     {

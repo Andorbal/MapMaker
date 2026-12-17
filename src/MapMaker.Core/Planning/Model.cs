@@ -33,6 +33,8 @@ public enum HelperKind
     AddItems,
     /// <summary>Reference tracking for PreserveReferences.</summary>
     ReferenceTracking,
+    /// <summary>Inline/ExpandInlined: splices hand-written expressions into projections.</summary>
+    ExpressionInlining,
 }
 
 public enum MapKind { Complex, Enum }
@@ -106,6 +108,8 @@ public enum HookKind
     Construct,
     /// <summary>Replaces the whole map.</summary>
     Convert,
+    /// <summary>Returns an expression producing the value of a destination member inside a projection.</summary>
+    ProjectionValue,
 }
 
 /// <summary>Identifies a hook independently of its method name (used to attach imported implementations).</summary>

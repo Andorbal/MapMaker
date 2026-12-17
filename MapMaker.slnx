@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/MapMaker.Cli/MapMaker.Cli.csproj" />
     <Project Path="src/MapMaker.Core/MapMaker.Core.csproj" />
   </Folder>
   <Folder Name="/tests/">
