@@ -331,7 +331,8 @@ public sealed class CollectionConversion : Conversion
         var name = ctx.EnterLambda("x");
         try
         {
-            var element = Element.Render(new Expr(name, sourceElement, ctx.Nulls.MaybeNull(sourceElement)), ctx);
+            // Elements of queried collections are never null.
+            var element = Element.Render(new Expr(name, sourceElement, !ctx.Projection && ctx.Nulls.MaybeNull(sourceElement)), ctx);
             return $"{name} => {CastIfNeeded(element, sourceElement, DestinationElement, Element, ctx)}";
         }
         finally

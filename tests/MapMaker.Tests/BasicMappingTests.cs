@@ -127,7 +127,7 @@ public class BasicMappingTests(ITestOutputHelper output)
 
     /// <summary>Removes nullable reference annotations for C# 7.3 sources.</summary>
     internal static string StripNullable(string source) =>
-        System.Text.RegularExpressions.Regex.Replace(source, @"(?<=[\w>\]])\?(?=[ \),>])", "");
+        System.Text.RegularExpressions.Regex.Replace(source, @"(?<=[\w>\]])(?<!\bint)\?(?=[ \),>])", "");
 
     [Theory]
     [InlineData(Target.Net10, null)]

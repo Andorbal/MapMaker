@@ -704,7 +704,7 @@ public sealed class MapperEmitter
         ctx.InlineStack.Push(map);
         try
         {
-            if (input.Type.IsReferenceType && input.MaybeNull || !input.Type.IsValueType)
+            if (!input.Type.IsValueType && input.MaybeNull)
             {
                 var body = ProjectionBody(map, input with { MaybeNull = false }, ctx);
                 return new Expr($"{input.LowOperand} == null ? null : {body}", map.Destination, true, Precedence.Low);

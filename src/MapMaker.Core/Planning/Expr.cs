@@ -81,7 +81,7 @@ public sealed class RenderContext
         CurrentClass = currentClass;
         Compilation = compilation;
         Mode = mode;
-        foreach (var reserved in new[] { "source", "destination", "value" }) _names[reserved] = 1;
+        foreach (var reserved in new[] { "source", "destination", "references", "existing" }) _names[reserved] = 1;
     }
 
     public TypeNamer Namer { get; }
@@ -121,10 +121,11 @@ public sealed class RenderContext
         return baseName + (count + 1);
     }
 
+    /// <summary>Lambda parameter names only need to differ from enclosing lambdas: x, x2, x3 by nesting depth.</summary>
     public string EnterLambda(string baseName)
     {
         _lambdaDepth++;
-        return UniqueName(baseName);
+        return _lambdaDepth == 1 ? baseName : baseName + _lambdaDepth;
     }
 
     public void ExitLambda() => _lambdaDepth--;
@@ -157,6 +158,11 @@ public sealed class RenderContext
             else if (maybeNull && Projection && TypeFacts.IsNullableValueType(current, out _))
             {
                 text = (precedence == Precedence.Primary ? text : "(" + text + ")") + ".Value." + access;
+            }
+            else if (maybeNull && Projection)
+            {
+                // Query providers handle nulls in member chains (SQL semantics); only tell the compiler.
+                text = (precedence == Precedence.Primary ? text : "(" + text + ")") + (Nulls.NullableOutput ? "!." : ".") + access;
             }
             else
             {
