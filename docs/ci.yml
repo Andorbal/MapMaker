@@ -1,0 +1,51 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            10.0.x
+
+      - name: Build
+        run: dotnet build MapMaker.slnx -c Release
+
+      - name: Test
+        run: dotnet test tests/MapMaker.Tests -c Release --no-build
+
+      - name: Pack
+        run: dotnet pack src/MapMaker.Cli -c Release --no-build
+
+      - name: Install the packed tool
+        run: dotnet tool install MapMaker.Tool --tool-path ./artifacts/tool --add-source ./artifacts/packages --prerelease
+
+      # The samples' generated code must be current and compile for every target framework.
+      - name: Check samples
+        run: |
+          (cd samples/Inventory && ../../artifacts/tool/mapmaker check)
+          (cd samples/Shop && ../../artifacts/tool/mapmaker check)
+
+      - name: Build samples (net48, net8.0, net10.0)
+        run: |
+          dotnet build samples/Shop/Shop.csproj
+          dotnet build samples/Inventory/Inventory.csproj
+
+      # AutoMapper and the generated code must produce the same results.
+      - name: Compare with AutoMapper
+        run: |
+          dotnet run --project samples/Shop.Runner -f net8.0
+          dotnet run --project samples/Shop.Runner -f net10.0
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: package
+          path: artifacts/packages/*.nupkg

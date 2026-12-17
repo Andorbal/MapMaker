@@ -58,15 +58,17 @@ namespace Shop.Profiles
             };
         }
 
+        private static Expression<Func<Customer, CustomerSummaryDto>> _customerSummaryDtoProjection;
+
         /// <summary>Projects <see cref="Customer"/> to <see cref="CustomerSummaryDto"/> inside a query, e.g. <c>query.Select(ShopMapper.CustomerSummaryDtoProjection)</c>.</summary>
-        public static Expression<Func<Customer, CustomerSummaryDto>> CustomerSummaryDtoProjection { get; } = ExpandInlined<Customer, CustomerSummaryDto>(source => new CustomerSummaryDto
+        public static Expression<Func<Customer, CustomerSummaryDto>> CustomerSummaryDtoProjection => _customerSummaryDtoProjection ?? (_customerSummaryDtoProjection = ExpandInlined<Customer, CustomerSummaryDto>(source => new CustomerSummaryDto
             {
                 Id = source.Id,
                 FullName = source.GetFullName(),
                 Email = source.Email,
                 AddressCity = source.Address.City,
                 Tier = Inline(ProjectCustomerSummaryDtoTier(), source),
-            });
+            }));
 
         /// <summary>Creates a new <see cref="OrderLineDto"/> from <see cref="OrderLine"/>.</summary>
         public static OrderLineDto ToOrderLineDto(this OrderLine source)

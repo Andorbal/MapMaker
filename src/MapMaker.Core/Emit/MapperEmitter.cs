@@ -203,7 +203,7 @@ public sealed class MapperEmitter
         if (!map.Source.IsValueType) w.Line(ThrowIfNull("source", ctx));
         if (tracked && !map.Source.IsValueType)
         {
-            w.Line($"if (references.TryGetValue(source, out var existing)) return ({d})existing;");
+            w.Line($"if (references.TryGetValue(source, out var existing) && existing is {d} tracked) return tracked;");
         }
 
         EmitDispatch(w, map, ctx);
